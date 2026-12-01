@@ -6,15 +6,16 @@ from dotenv import find_dotenv, load_dotenv
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
-
+import sqlite3
 load_dotenv(find_dotenv())
 
 MODEL_NAME = "gpt-4o-mini"
 CHAT_NODE = "chat_node"
-
+conn = sqlite3.connect(database="chatbot.db", check_same_thread=False)
+CHECKPOINTER = SqliteSaver(conn=conn)
 
 class ChatState(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages]
@@ -31,7 +32,7 @@ def build_graph(checkpointer: BaseCheckpointSaver | None = None):
     builder.add_node(CHAT_NODE, chat_node)
     builder.add_edge(START, CHAT_NODE)
     builder.add_edge(CHAT_NODE, END)
-    return builder.compile(checkpointer=checkpointer or InMemorySaver())
+    return builder.compile(checkpointer=checkpointer or SqliteSaver(conn=conn))
 
 
 def thread_config(thread_id: str) -> dict:
@@ -65,3 +66,12 @@ def load_history(graph, thread_id: str) -> list[dict]:
         elif isinstance(msg, AIMessage):
             history.append({"role": "assistant", "content": msg.content})
     return history
+
+
+def retrieve_all_threads():
+    all_threads = set()
+
+    for checkpoint in CHECKPOINTER.list(None):
+        all_threads.add(checkpoint.config['configurable']['thread_id'])
+
+    return list(all_threads)

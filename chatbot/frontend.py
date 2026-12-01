@@ -2,7 +2,7 @@ import uuid
 
 import streamlit as st
 
-from backend import build_graph, load_history, stream_reply
+from backend import build_graph, load_history, retrieve_all_threads, stream_reply
 
 
 # **************************************** utility functions *************************
@@ -40,7 +40,7 @@ if 'thread_id' not in st.session_state:
     st.session_state['thread_id'] = generate_thread_id()
 
 if 'chat_threads' not in st.session_state:
-    st.session_state['chat_threads'] = []
+    st.session_state['chat_threads'] = retrieve_all_threads()
 
 add_thread(st.session_state['thread_id'])
 
