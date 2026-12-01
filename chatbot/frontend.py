@@ -1,70 +1,82 @@
+import uuid
+
 import streamlit as st
-from langchain_core.messages import HumanMessage
 
-from backend import chatbot
+from backend import build_graph, load_history, stream_reply
 
+
+# **************************************** utility functions *************************
+
+@st.cache_resource
+def get_graph():
+    # Cached so the in-memory checkpointer survives Streamlit reruns.
+    return build_graph()
+
+
+chatbot = get_graph()
+
+
+def generate_thread_id() -> str:
+    return str(uuid.uuid4())
+
+
+def add_thread(thread_id):
+    if thread_id not in st.session_state['chat_threads']:
+        st.session_state['chat_threads'].append(thread_id)
+
+
+def reset_chat():
+    thread_id = generate_thread_id()
+    st.session_state['thread_id'] = thread_id
+    add_thread(thread_id)
+    st.session_state['message_history'] = []
+
+
+# **************************************** Session Setup ******************************
 if 'message_history' not in st.session_state:
     st.session_state['message_history'] = []
 
-if 'THREAD_ID' not in st.session_state:
-    st.session_state['thread_id'] = 'thread_1'
+if 'thread_id' not in st.session_state:
+    st.session_state['thread_id'] = generate_thread_id()
 
-thread_id = st.session_state['thread_id']
+if 'chat_threads' not in st.session_state:
+    st.session_state['chat_threads'] = []
 
-CONFIG = {
-    "configurable": {
-        "thread_id": thread_id
-    }
-}
+add_thread(st.session_state['thread_id'])
 
-message_history = st.session_state['message_history']
-#loading the conversation
-for message in message_history:
+
+# **************************************** Sidebar UI *********************************
+
+st.sidebar.title('LangGraph Chatbot')
+
+if st.sidebar.button('New Chat'):
+    reset_chat()
+
+st.sidebar.header('My Conversations')
+
+for thread_id in st.session_state['chat_threads'][::-1]:
+    if st.sidebar.button(thread_id, key=f'thread_{thread_id}'):
+        st.session_state['thread_id'] = thread_id
+        st.session_state['message_history'] = load_history(chatbot, thread_id)
+
+
+# **************************************** Main UI ************************************
+
+# loading the conversation history
+for message in st.session_state['message_history']:
     with st.chat_message(message['role']):
         st.text(message['content'])
-
 
 user_input = st.chat_input('Type here')
 
 if user_input:
-
-    message_history.append({'role': 'user', 'content': user_input})
+    st.session_state['message_history'].append({'role': 'user', 'content': user_input})
     with st.chat_message('user'):
         st.text(user_input)
 
-    # for message_chunk in chatbot.stream(
-    #     {'messages': [HumanMessage(content=user_input)]},
-    #     config=CONFIG,
-    #     stream_mode='messages'
-    #
-    # ):
-    #     if message_chunk.content:
-            # ai_message = message_chunk.content
-            #
-            # message_history.append({'role': 'assistant', 'content': ai_message})
     with st.chat_message('assistant'):
         ai_message = st.write_stream(
-            message_chunk.content for message_chunk, metadata in chatbot.stream(
-                {'messages': [HumanMessage(content=user_input)]},
-                config=CONFIG,
-                stream_mode='messages'
-            )
+            stream_reply(chatbot, st.session_state['thread_id'], user_input)
         )
 
-    message_history.append({'role': 'assistant', 'content': ai_message})
-
-# with st.chat_message('user'):
-#     st.text('Hi')
-#
-# with st.chat_message('assistant'):
-#     st.text('How can I help you?')
-#
-#
-# with st.chat_message('user'):
-#     st.text('My name is Swayambhu')
-#
-# user_input = st.chat_input('Type here')
-#
-# if user_input:
-#     with st.chat_message('user'):
-#         st.text(user_input)
+    st.session_state['message_history'].append({'role': 'assistant', 'content': ai_message})
