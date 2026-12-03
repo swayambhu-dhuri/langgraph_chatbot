@@ -3,9 +3,12 @@ name = "langgraph-chatbot"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "ddgs>=9.16.1",
     "dotenv>=0.9.9",
     "ipykernel>=7.4.0",
     "langchain>=1.5.2",
+    "langchain-community>=0.4.2",
+    "langchain-core>=1.8.4",
     "langchain-openai>=1.8.5",
     "langgraph>=1.2.24",
     "langgraph-checkpoint-sqlite>=3.1.3",
